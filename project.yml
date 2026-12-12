@@ -1,0 +1,29 @@
+name: TermApp
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  TermApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: TermApp
+        excludes:
+          - index.html
+    resources:
+      - path: TermApp/index.html
+    info:
+      path: TermApp/Info.plist
+      properties:
+        CFBundleDisplayName: SyuTech
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.termapp
+        PRODUCT_NAME: TermApp
+        SWIFT_VERSION: "5.0"

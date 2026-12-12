@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Term">
+<title>Term</title>
+<style>
+  html,body{margin:0;height:100%;background:#000}
+  body{display:flex;flex-direction:column;font-family:Menlo,monospace;font-size:13px;line-height:1.35;color:#ddd}
+  #term{flex:1;padding:12px;overflow-y:auto;white-space:pre-wrap;word-wrap:break-word}
+  #row{display:flex;padding:0 12px 12px;align-items:center}
+  #row input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:#ddd;font:inherit;margin:0 0 0 6px;padding:0}
+  #row input:disabled{opacity:.3}
+  .p{color:#0f0}.c{color:#0af}.y{color:#ff0}.g{color:#0f0}.r{color:#f55}
+</style>
+</head>
+<body>
+<div id="term"></div>
+<div id="row"><span class="p">mobile@iphone</span>&nbsp;<span id="cwd">~</span>&nbsp;%<input id="in" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></div>
+<script>
+const T=document.getElementById('term'),IN=document.getElementById('in'),CWD=document.getElementById('cwd');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const out=s=>{T.insertAdjacentHTML('beforeend',s+'\n');T.scrollTop=T.scrollHeight;};
+const hasOwn=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const hex=()=>'0x'+Math.floor(Math.random()*0xFFFFFFFF).toString(16).toUpperCase().padStart(8,'0');
+let dir='~';
+const hist=[];
+
+const FS={
+  '~':['Desktop','Documents','Downloads','Library','Media','notes.txt','.zshrc'],
+  '~/Desktop':[],
+  '~/Documents':['photos','readme.txt'],
+  '~/Documents/photos':[],
+  '~/Downloads':['tweaks.deb','Dopamine.ipa'],
+  '~/Library':['Preferences','Caches'],
+  '~/Media':[]
+};
+const FILES={
+  'readme.txt':'Nothing important here.',
+  'notes.txt':'todo: buy charger, sleep early',
+  '.zshrc':'export PATH=$PATH:/usr/bin\nalias ll="ls -la"'
+};
+const TWEAKS=[['FakeCC','enabled'],['DemoStatusBar','enabled'],['NotARealTweak','disabled'],['FancyDock','enabled']];
+const PKGS=['base-files 1.0','bash 5.1','coreutils 8.32','apt 2.0','sileo 2.3','zebra 1.1','openssh 9.0','python 3.10','git 2.36','curl 7.83'];
+
+function fastfetchText(){
+  const logo=[
+    "╔═════════════╗",
+    "║   SyuTech   ║",
+    "╚═════════════╝"
+  ];
+  const info=[
+    '<span class="c">mobile</span>@<span class="c">iphone</span>',
+    '-----------------',
+    '<span class="y">OS</span>: iOS 15.8.8 arm64e',
+    '<span class="y">Kernel</span>: Dopamine (rootless)',
+    '<span class="y">Uptime</span>: 3 hours, 12 mins',
+    '<span class="y">Packages</span>: 214 (dpkg)',
+    '<span class="y">Shell</span>: zsh 5.8',
+    '<span class="y">Memory</span>: 2.1 GiB / 4.0 GiB',
+    '<span class="y">Storage</span>: 48 GB / 128 GB',
+    '<span class="y">TrollStore</span>: installed'
+  ];
+  let s='';
+  for(let i=0;i<Math.max(logo.length,info.length);i++)
+    s+='<span class="c">'+(logo[i]||'').padEnd(18)+'</span>'+(info[i]||'')+'\n';
+  return s;
+}
+
+async function progress(label,steps,ms){
+  const line=document.createElement('div');
+  T.appendChild(line);
+  for(let i=0;i<=steps;i++){
+    const filled=Math.round(i/steps*30);
+    line.textContent=label+' ['+'#'.repeat(filled).padEnd(30,'.')+'] '+Math.round(i/steps*100)+'%';
+    T.scrollTop=T.scrollHeight;
+    await sleep(ms/steps);
+  }
+}
+
+function cd(t){
+  if(!t||t==='~') dir='~';
+  else if(t==='..') dir=dir.includes('/')?dir.slice(0,dir.lastIndexOf('/')):'~';
+  else{
+    const cand=dir+'/'+t;
+    if(FS[cand]) dir=cand;
+    else out('cd: no such file or directory: '+esc(t));
+  }
+  CWD.textContent=dir;
+}
+
+const notFound=n=>'-zsh: '+esc(n)+': command not found';
+const ownerLine=()=>'<span class="g">ok</span>';
+
+const CMDS={
+  help:()=>'Linux: ls ll la cd pwd whoami id hostname uname date uptime df du free ps top kill killall echo cat head tail grep find wc sort diff chmod chown env export alias history which man sudo rm mkdir touch cp mv tar unzip curl wget ping ifconfig netstat ssh scp git python3 gcc make vim nano systemctl journalctl dmesg lscpu lsblk lsusb nproc mount md5sum sha256sum base64 reboot exit clear neofetch fastfetch cal\nPackages: pacman -S <package>, apt update, dpkg -l\nProcesses: Proc All\nOS build: sudo testos\nJailbreak: jbctl tweaks uicache respring ldid sileo filza kpatch nvram',
+  clear:()=>{T.innerHTML='';return null;},
+  pwd:()=>dir==='~'?'/var/mobile':'/var/mobile/'+dir.slice(2),
+  whoami:()=>'mobile',
+  id:()=>'uid=501(mobile) gid=501(mobile) groups=501(mobile),12(everyone),80(admin)',
+  hostname:()=>'iphone',
+  uname:(a)=>a.includes('-a')?'Darwin iphone 21.6.0 Darwin Kernel Version 21.6.0: arm64 RELEASE_ARM64_T8006':'Darwin',
+  date:()=>new Date().toString(),
+  uptime:()=>' 00:00 up 3:12, 1 user, load averages: 0.42 0.38 0.31',
+  df:()=>'Filesystem   Size  Used Avail Use%  Mounted on\n/dev/disk0  128G   80G   48G  63%  /',
+  du:(a)=>'4.0K\t'+(a[0]||'.'),
+  free:()=>'              total   used   free\nMem:          4.0G   2.1G   1.9G',
+  ps:()=>'  PID TTY   TIME CMD\n  101 ??    0:01 launchd\n  245 ??    0:03 SpringBoard\n  312 ??    0:00 backboardd\n  401 ttys000 0:00 zsh',
+  top:()=>'PID  COMMAND       %CPU\n245  SpringBoard    4.2\n312  backboardd     1.1\n401  zsh            0.0',
+  kill:(a)=>a[0]?'kill: ('+esc(a[0])+') - Operation not permitted':'usage: kill <pid>',
+  echo:(a)=>esc(a.join(' ')),
+  env:()=>'USER=mobile\nHOME=/var/mobile\nSHELL=/bin/zsh\nPATH=/usr/bin:/bin:/usr/sbin:/sbin\nLANG=en_US.UTF-8',
+  export:(a)=>a[0]?'':'usage: export VAR=value',
+  alias:()=>'ll=\'ls -la\'\nla=\'ls -a\'',
+  history:()=>hist.map((h,i)=>(i+1)+'  '+esc(h)).join('\n'),
+  which:(a)=>a[0]?'/usr/bin/'+esc(a[0]):'which: missing argument',
+  man:(a)=>'No manual entry for '+esc(a[0]||''),
+  cat:(a)=>{
+    if(a[0]==='/etc/os-release') return 'NAME="iOS"\nVERSION="15.8.8"\nID=ios';
+    if(a[0]&&FILES[a[0]]) return esc(FILES[a[0]]);
+    return a[0]?'cat: '+esc(a[0])+': No such file or directory':'cat: missing argument';
+  },
+  head:(a)=>CMDS.cat(a.slice(-1)).split('\n').slice(0,10).join('\n'),
+  tail:(a)=>CMDS.cat(a.slice(-1)).split('\n').slice(-10).join('\n'),
+  wc:(a)=>{const t=CMDS.cat(a.slice(-1));return ' '+t.split('\n').length+' '+t.split(/\s+/).filter(Boolean).length+' '+t.length+' '+esc(a[a.length-1]||'');},
+  grep:(a)=>{const t=CMDS.cat(a.slice(1));return t.split('\n').filter(l=>l.includes(a[0]||'')).join('\n')||'';},
+  find:(a)=>{const p=a[0]||'.';return p+'\n'+p+'/Desktop\n'+p+'/Documents\n'+p+'/Documents/readme.txt\n'+p+'/notes.txt';},
+  sort:(a)=>CMDS.cat(a.slice(-1)).split('\n').sort().join('\n'),
+  diff:(a)=>a.length<2?'usage: diff <a> <b>':'< '+esc(a[0])+'\n---\n> '+esc(a[1]),
+  md5sum:(a)=>a[0]?hex().slice(2).toLowerCase()+'  '+esc(a[0]):'usage: md5sum <file>',
+  sha256sum:(a)=>a[0]?(hex()+hex()).slice(2).toLowerCase()+'  '+esc(a[0]):'usage: sha256sum <file>',
+  base64:(a)=>a[0]?btoa(esc(a.join(' '))):'usage: base64 <text>',
+  chmod:(a)=>a.length<2?'usage: chmod <mode> <file>':'',
+  chown:(a)=>a.length<2?'usage: chown <owner> <file>':'',
+  cp:(a)=>a.length<2?'usage: cp <src> <dst>':'cp: Operation not permitted',
+  mv:(a)=>a.length<2?'usage: mv <src> <dst>':'mv: Operation not permitted',
+  ls:(a)=>{
+    let list=(FS[dir]||[]).slice();
+    if(a.some(x=>x.includes('a'))) list=['.','..',...list];
+    return list.join('  ')||'(empty)';
+  },
+  ll:()=>CMDS.ls(['-la']),
+  la:()=>CMDS.ls(['-a']),
+  cd:(a)=>{cd(a[0]);return null;},
+  rm:()=>'rm: Operation not permitted',
+  mkdir:()=>'mkdir: Operation not permitted',
+  touch:()=>'touch: Operation not permitted',
+  tar:(a)=>a.length?'tar: '+esc(a[a.length-1])+': Cannot open: Operation not permitted':'usage: tar -xf <archive>',
+  unzip:(a)=>a[0]?'Archive:  '+esc(a[0])+'\n  inflating: Payload/app.bin':'usage: unzip <file>',
+  curl:(a)=>a[0]?'curl: (7) Failed to connect to '+esc(a[a.length-1])+' port 443: Connection refused':'curl: try \'curl --help\'',
+  wget:(a)=>a[0]?'wget: unable to resolve host address '+esc(a[a.length-1]):'wget: missing URL',
+  ping:(a)=>{
+    const h=a[a.length-1]||'localhost';
+    return 'PING '+esc(h)+' (142.250.80.46): 56 data bytes\n64 bytes from 142.250.80.46: icmp_seq=0 ttl=117 time=18.4 ms\n64 bytes from 142.250.80.46: icmp_seq=1 ttl=117 time=17.9 ms\n--- '+esc(h)+' ping statistics ---\n2 packets transmitted, 2 received, 0.0% packet loss';
+  },
+  ifconfig:()=>'en0: flags=8863<UP,BROADCAST,RUNNING> mtu 1500\n  inet 192.168.0.23 netmask 0xffffff00 broadcast 192.168.0.255\n  ether 3c:22:fb:9a:11:07',
+  netstat:()=>'Proto Local Address        Foreign Address      State\ntcp4  192.168.0.23.22    *.*                  LISTEN\ntcp4  192.168.0.23.443   17.253.144.10.443    ESTABLISHED',
+  ssh:(a)=>'ssh: connect to host '+esc(a[0]||'host')+' port 22: Connection refused',
+  scp:(a)=>a.length<2?'usage: scp <src> <dst>':'scp: connection refused',
+  git:(a)=>a[0]==='status'?'On branch main\nnothing to commit, working tree clean':a[0]==='clone'?'fatal: could not read from remote repository.':'usage: git <command>',
+  python3:(a)=>a[0]?'python3: can\'t open file \''+esc(a[0])+'\': [Errno 2] No such file or directory':'Python 3.10.4 (main, Mar 2 2026)\n>>> ',
+  gcc:(a)=>a[0]?'cc1: error: '+esc(a[0])+': no such file':'gcc: fatal error: no input files',
+  make:()=>'make: Nothing to be done for \'all\'.',
+  vim:()=>'vim: this terminal has no TTY editor.',
+  nano:()=>'nano: this terminal has no TTY editor.',
+  systemctl:(a)=>a[0]==='status'?'● testos.service - TestOS core\n   Active: active (running)':'Unit list: '+esc(a[0]||'(none)'),
+  journalctl:()=>'-- Logs begin at Fri 2026-12-11 19:01 --\n19:02:11 iphone kernel[0]: AMFI: loaded\n19:02:12 iphone SpringBoard[245]: started',
+  dmesg:()=>'[    0.000] Darwin Kernel Version 21.6.0\n[    0.412] trustcache: loaded\n[    1.003] wifi: firmware ready',
+  lscpu:()=>'Architecture:        arm64\nCPU(s):              6\nModel name:          Apple A11 (fake)\nFlags:               pac bti',
+  lsblk:()=>'NAME      SIZE TYPE MOUNTPOINT\ndisk0    128G disk /\n└─disk0s1 128G part /',
+  lsusb:()=>'Bus 001 Device 002: ID 05ac:12a8 (no devices attached)',
+  nproc:()=>'6',
+  mount:()=>'/dev/disk0s1 on / (apfs, local, read-only)\n/dev/disk0s2 on /private/var (apfs, local, nodev)',
+  cal:()=>'     December 2026\nSu Mo Tu We Th Fr Sa\n       1  2  3  4  5\n 6  7  8  9 10 11 12\n13 14 15 16 17 18 19\n20 21 22 23 24 25 26\n27 28 29 30 31',
+  neofetch:()=>fastfetchText(),
+  fastfetch:()=>fastfetchText(),
+  sudo:async(a)=>{
+    if(!a.length) return 'usage: sudo <command>';
+    out('Password: ********');
+    await sleep(500);
+    const k=a[0].toLowerCase();
+    return hasOwn(CMDS,k)?await CMDS[k](a.slice(1)):'sudo: '+esc(a[0])+': command not found';
+  },
+  reboot:async()=>{out('Rebooting...');await sleep(1200);T.innerHTML='';return 'Booting... done.';},
+  exit:()=>'logout',
+
+  testos:async()=>{
+    IN.disabled=true;
+    const subs=['kernel/sched','kernel/fork','kernel/signal','kernel/timer','kernel/workqueue','mm/memory','mm/slab','mm/vmalloc','mm/pagecache','fs/vfs','fs/apfs','fs/hfs','fs/devfs','net/ipv4','net/ipv6','net/bluetooth','net/wifi80211','drivers/usb','drivers/gpu','drivers/audio','drivers/nand','drivers/wifi','drivers/sensors','drivers/display','crypto/aes','crypto/sha','crypto/rsa','security/sandbox','security/amfi','security/trustcache','ipc/mach','ipc/xpc','lib/string','lib/list','lib/zlib','init/main','arch/arm64/mmu','arch/arm64/smp','arch/arm64/irq','arch/arm64/pac','bootstrap/dyld','usr/libexec/backboardd','System/Library/CoreServices'];
+    const units=['core','util','init','ops','table','cache','hash','queue','debug','pm'];
+    const files=[];
+    for(const s of subs) for(let i=0;i<5+(s.length%5);i++) files.push(s+'/'+units[i%units.length]+'.c');
+
+    out('<span class="c">╔══════════════════════════════════════════════╗</span>');
+    out('<span class="c">║          TestOS Build System  v3.7.2         ║</span>');
+    out('<span class="c">╚══════════════════════════════════════════════╝</span>');
+    await sleep(500);
+    out('==> Target     : arm64e-apple-ios15.8.8');
+    out('==> Config     : testos_defconfig');
+    out('==> Host       : iphone (Darwin 21.6.0)');
+    out('==> Jobs       : 6');
+    out('==> Toolchain  : clang 14.0.3 / ld64 820.1');
+    await sleep(400);
+
+    out('');
+    out('==> Loading configuration');
+    const cfg=['CONFIG_ARM64=y','CONFIG_PAC=y','CONFIG_BTI=y','CONFIG_ROOTLESS=y','CONFIG_TRUSTCACHE=y','CONFIG_SANDBOX=y','CONFIG_KTRR=y','CONFIG_PPL=y','CONFIG_KEEP_DATA=y','CONFIG_SMP=y','CONFIG_NET_IPV6=y','CONFIG_BT=y','CONFIG_WIFI=y','CONFIG_USB=y','CONFIG_GPU=y','CONFIG_AUDIO=y','CONFIG_THERMAL=y','CONFIG_SENSORS=y','CONFIG_DISPLAY_P3=y','CONFIG_JOURNAL=y'];
+    for(const c of cfg){ out('  '+c); await sleep(rnd(40,110)); }
+    out('');
+
+    out('==> Fetching sources... '+ownerLine());
+    await sleep(500);
+    out('==> Resolving dependencies...');
+    for(const d of ['libz 1.2.13','libssl 3.0.8','libcurl 8.1.2','libplist 2.3.0','libimobiledevice 1.3.0','libusb 1.0.26','libpng 1.6.37','libxml2 2.9.14']){
+      out('  + '+d);
+      await sleep(rnd(100,240));
+    }
+    out('');
+
+    out('==> Compiling '+files.length+' source files (-j6)');
+    for(let i=0;i<files.length;i++){
+      const f=files[i];
+      out('  CC     ['+String(i+1).padStart(3)+'/'+files.length+'] '+f);
+      if(Math.random()<0.12) out('<span class="y">  warning: unused variable \'tmp\' in '+f+':'+Math.floor(rnd(10,400))+'</span>');
+      if(Math.random()<0.05) out('<span class="y">  note: consider __builtin_expect() in '+f+'</span>');
+      await sleep(rnd(60,150));
+    }
+    out('');
+    out('<span class="g">==> Compilation finished: '+files.length+' objects, 0 errors</span>');
+    await sleep(400);
+
+    out('==> Running self-tests');
+    const tests=['pac_key_rotation','trustcache_lookup','sandbox_profile_parse','vm_map_fault','ipc_port_rights','aes_gcm_vector','sha384_vector','rsa_pss_verify','apfs_snapshot','dyld_shared_cache_map','xpc_roundtrip','launchd_plist_load'];
+    for(const t of tests){
+      out('  test '+t.padEnd(24,'.')+' <span class="g">PASS</span>');
+      await sleep(rnd(180,380));
+    }
+    out('');
+
+    await progress('==> Linking vmlinux',24,1600);
+    out('  LD     vmlinux  ('+Math.floor(rnd(18,24))+'.'+Math.floor(rnd(0,9))+' MB)');
+    out('');
+
+    out('==> Signing binaries');
+    const bins=['launchd','kernel_task','backboardd','SpringBoard','notifyd','sshd','apsd','locationd','mobileactivationd','configd','mDNSResponder','cfprefsd','logd','syslogd','wifid','biometrickitd','thermalmonitord'];
+    for(const b of bins){
+      out('  codesign '+b.padEnd(20)+'<span class="g">ok</span> ('+hex()+')');
+      await sleep(rnd(110,240));
+    }
+    out('');
+
+    out('==> Creating root filesystem');
+    const fsSteps=['Allocating inode table','Writing superblock','Creating journal (2048 blocks)','Populating /System','Populating /usr/lib','Populating /usr/libexec','Populating /var/mobile','Populating /private/var','Setting permissions','Writing trust cache','Building dyld shared cache','Syncing'];
+    for(const s of fsSteps){
+      out('  '+s.padEnd(34,'.')+' <span class="g">done</span>');
+      await sleep(rnd(280,560));
+    }
+    out('');
+    await progress('==> Writing image',30,1800);
+    out('');
+
+    out('<span class="y">==> Booting TestOS...</span>');
+    let t=0;
+    const boot=['Mounting root filesystem','Loading kernel modules','Initializing memory allocator','Starting scheduler','Setting up interrupt controller','Bringing up secondary CPUs','Loading trust cache','Initializing PAC keys','Initializing BTI','Starting device drivers','Initializing NAND controller','Initializing display pipeline','Initializing audio codec','Initializing sensors','Initializing Wi-Fi firmware','Initializing Bluetooth stack','Setting up network stack','Mounting /var','Mounting /private/var','Checking sandbox profiles','Loading launch daemons','Starting IPC broker','Starting XPC services'];
+    for(const b of boot){
+      t+=rnd(0.08,0.55);
+      out('['+t.toFixed(6).padStart(12)+'] '+b.padEnd(34,'.')+' <span class="g">OK</span>');
+      await sleep(rnd(220,560));
+    }
+    out('');
+
+    out('==> Network');
+    await sleep(400);
+    out('  en0: link up, 1000Mbps full-duplex');
+    await sleep(400);
+    out('  DHCP discover ... offer 192.168.0.23');
+    await sleep(500);
+    out('  DHCP request  ... <span class="g">lease acquired (86400s)</span>');
+    await sleep(400);
+    out('  DNS 1.1.1.1 / 8.8.8.8 ... <span class="g">ok</span>');
+    await sleep(400);
+    out('  NTP sync      ... <span class="g">offset +0.003s</span>');
+    out('');
+
+    out('==> Starting services');
+    const svcs=['sshd','notifyd','cfprefsd','logd','syslogd','configd','mDNSResponder','apsd','locationd','mobileactivationd','backboardd','SpringBoard','coreduetd','routined','nsurlsessiond','timed','biometrickitd','powerd','thermalmonitord','wifid','bluetoothd','mediaserverd','cloudd','nehelper','searchd','sharingd'];
+    for(const s of svcs){
+      out('Starting '+s.padEnd(20,'.')+' <span class="g">[  OK  ]</span>');
+      await sleep(rnd(140,360));
+    }
+    out('');
+
+    out('==> Installing packages');
+    for(const p of PKGS){
+      await progress('  '+p.split(' ')[0].padEnd(14),12,rnd(380,800));
+    }
+    out('');
+
+    out('==> Running post-install hooks');
+    for(const h of ['update-icon-cache','ldconfig','trustcache-rebuild','respring-check','dyld-cache-refresh','launchd-reload','keychain-migrate']){
+      out('  '+h.padEnd(24,'.')+' <span class="g">done</span>');
+      await sleep(rnd(280,560));
+    }
+    out('');
+    out('<span class="g">TestOS 1.0 (build 2026.12.11) is ready.</span>');
+    out('Kernel arm64e '+hex()+' | Uptime 00:00:04 | Mem free 1.9 GiB | Load 0.12');
+    IN.disabled=false;
+    IN.focus();
+    return 'Login: mobile';
+  },
+
+  pacman:async(a)=>{
+    if(a[0]!=='-S'||!a[1]) return 'usage: pacman -S <package>';
+    out(':: Resolving dependencies...');
+    await sleep(500);
+    out(':: Looking for conflicting packages...');
+    await sleep(500);
+    out('Packages ('+(a.length-1)+') '+a.slice(1).map(p=>esc(p)+'-1.0-1').join('  '));
+    await sleep(400);
+    return ':: Installation complete.';
+  },
+
+  proc:async(a)=>{
+    if(!a[0]||a[0].toLowerCase()!=='all') return 'usage: Proc All';
+    // [PID, PPID, USER, STATE, CPU%, RAM(MB), THREADS, NAME]
+    const P=[
+      [1,0,'root','S',0.0,12,6,'launchd'],
+      [0,0,'root','R',3.1,0,44,'kernel_task'],
+      [245,1,'mobile','S',4.2,186,58,'SpringBoard'],
+      [312,1,'root','S',1.1,42,21,'backboardd'],
+      [401,245,'mobile','S',0.0,4,3,'zsh'],
+      [408,245,'mobile','S',0.3,22,9,'FakeCC'],
+      [419,245,'mobile','S',0.1,9,4,'DemoStatusBar'],
+      [502,1,'mobile','R',2.6,210,37,'Safari'],
+      [611,1,'root','S',0.4,18,12,'notifyd'],
+      [620,1,'mobile','S',0.2,31,15,'apsd'],
+      [644,1,'root','S',0.0,6,5,'sshd']
+    ];
+    out('<span class="c">Proc All: enumerating processes</span>');
+    out('<span class="y">'+'PID'.padEnd(6)+'PPID'.padEnd(6)+'USER'.padEnd(9)+'ST'.padEnd(4)+'CPU%'.padEnd(8)+'RAM(MB)'.padEnd(9)+'THR'.padEnd(6)+'NAME'+'</span>');
+    let cpu=0,ram=0;
+    for(const [pid,ppid,user,st,c,m,thr,name] of P){
+      cpu+=c; ram+=m;
+      out(String(pid).padEnd(6)+String(ppid).padEnd(6)+user.padEnd(9)+st.padEnd(4)+(c.toFixed(1)+'%').padEnd(8)+String(m).padEnd(9)+String(thr).padEnd(6)+name);
+      await sleep(180);
+    }
+    await sleep(300);
+    return '\n'+
+      '         '+P.length+' process(es)\n'+
+      '         Total CPU: '+cpu.toFixed(1)+'% (6 cores)\n'+
+      '         Total RAM: '+(ram/1024).toFixed(2)+' GiB / 4.0 GiB\n'+
+      '         Temp: 38°C  |  Battery: 82%';
+  },
+
+  jbctl:(a)=>a[0]==='status'?'Jailbreak: Dopamine (rootless)\nKernel patch: active\nTrustCache: loaded\nTweak injection: 3 running':'usage: jbctl status',
+  tweaks:(a)=>(!a[0]||a[0]==='list')?TWEAKS.map(([n,s])=>(s==='enabled'?'<span class="g">●</span>':'<span class="r">○</span>')+' '+n+' ('+s+')').join('\n'):'usage: tweaks list',
+  uicache:async()=>{out('Refreshing icon cache...');await sleep(900);return 'Done.';},
+  respring:async()=>{out('Respringing SpringBoard...');await sleep(1200);T.innerHTML='';return 'SpringBoard restarted.';},
+  killall:(a)=>a[0]==='SpringBoard'?'Signal sent to SpringBoard.':'killall: '+esc(a[0]||'')+': no matching processes',
+  ldid:(a)=>a[0]==='-S'?'ldid: signed':'usage: ldid -S <file>',
+  dpkg:(a)=>a[0]==='-l'?'ii  '+PKGS.join('\nii  '):'usage: dpkg -l',
+  apt:async(a)=>{
+    if(a[0]!=='update') return 'apt: try "apt update"';
+    out('Hit:1 https://repo.jbhost.net ./ InRelease');
+    await sleep(700);
+    return 'Reading package lists... Done';
+  },
+  sileo:()=>'Sileo: this terminal cannot open apps.',
+  filza:()=>'Filza: this terminal cannot open apps.',
+  nvram:()=>'boot-args: (none)',
+  kpatch:async(a)=>{
+    if(!a.length) return 'usage: kpatch [--custom] [--keep-data]';
+    out('[+] Checking device...');
+    await sleep(600);
+    out('[*] Backing up user data (--keep-data)... OK');
+    await sleep(700);
+    out('[*] Patching kernel... OK');
+    await sleep(500);
+    return '[!] Done. Reboot to apply changes.';
+  }
+};
+
+async function exec(raw){
+  const [name,...args]=raw.split(/\s+/);
+  const key=name.toLowerCase();
+  if(!hasOwn(CMDS,key)){
+    out(notFound(name));
+    return;
+  }
+  const r=await CMDS[key](args);
+  if(r!=null&&r!=='') out(r);
+}
+
+let hi=-1;
+IN.addEventListener('keydown',async e=>{
+  if(e.key==='ArrowUp'&&hist.length){
+    hi=Math.min(hi+1,hist.length-1);
+    IN.value=hist[hist.length-1-hi];
+    e.preventDefault();
+    return;
+  }
+  if(e.key!=='Enter') return;
+  const raw=IN.value.trim();
+  IN.value='';
+  hi=-1;
+  if(!raw) return;
+  hist.push(raw);
+  out('<span class="p">mobile@iphone</span> '+esc(dir)+' % '+esc(raw));
+  await exec(raw);
+});
+
+T.addEventListener('click',()=>IN.focus());
+
+out('<span class="p">mobile@iphone</span> ~ % fastfetch');
+out(fastfetchText());
+</script>
+</body>
+</html>
